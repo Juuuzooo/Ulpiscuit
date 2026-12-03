@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#060c15">
+  <title>乌尔饼干 Ulpiscuit · 记忆工作区</title>
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <div class="rays"></div>
+    <div class="snow"></div>
+    <div class="snow snow-near"></div>
+    <span class="backdrop-word" lang="en">Ulpiscuit</span>
+    <span class="rail" lang="en">Local memory archive · Ulpiscuit · Depth log</span>
+  </div>
+
+  <header class="topbar" id="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <path d="M16 1.5 30.5 16 16 30.5 1.5 16Z" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <path d="M16 10v12.6M12.6 13.2h6.8M10.4 18.4c1.1 2.9 3 4.2 5.6 4.2s4.5-1.3 5.6-4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/>
+        <circle cx="16" cy="8" r="1.7" fill="currentColor"/>
+      </svg>
+      <span class="wordmark" lang="en">Ulpiscuit</span>
+      <span class="product">乌尔饼干 · 记忆工作区</span>
+    </div>
+    <div class="topbar-tools">
+      <p class="link" id="link" data-link="connecting"><span class="link-dot" aria-hidden="true"></span><span id="link-text">连接中</span></p>
+      <button class="btn btn-ghost" id="history-toggle" type="button" aria-expanded="false" aria-controls="history-panel">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3.5h12M2 8h12M2 12.5h7.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        历史对话
+      </button>
+    </div>
+  </header>
+
+  <div class="shell" id="shell">
+    <section class="dossier panel" id="dossier" aria-labelledby="persona-label">
+      <p class="eyebrow" id="persona-label"><span class="tag" lang="en" aria-hidden="true">Persona</span>当前人格</p>
+      <h1 id="persona-name">正在连接…</h1>
+      <dl class="facts">
+        <div class="fact"><dt>工作区</dt><dd id="workspace">…</dd></div>
+        <div class="fact"><dt>模型</dt><dd id="mode">…</dd></div>
+      </dl>
+      <div class="dossier-deco" aria-hidden="true">
+        <span class="barcode"></span>
+        <span class="deco-code" lang="en">Local memory dossier</span>
+      </div>
+      <span class="gauge" aria-hidden="true"></span>
+    </section>
+
+    <main class="chat" id="chat">
+      <section class="stage panel" aria-labelledby="stage-title">
+        <header class="panel-head">
+          <h2 id="stage-title"><span class="tag" lang="en" aria-hidden="true">Latest</span>最近一轮问答</h2>
+          <p class="stage-flag" id="stage-flag" aria-hidden="true" hidden></p>
+          <p class="turn-code" id="turn-code" hidden>轮次 <span id="turn-id"></span></p>
+        </header>
+        <div class="empty" id="empty">
+          <div class="sonar" aria-hidden="true"></div>
+          <p class="empty-title">这个工作区还没有已完成的对话。</p>
+          <p class="empty-hint">在下方写下第一句话，完成的问答会显示在这里。</p>
+        </div>
+        <div class="turn" id="turn" hidden>
+          <article class="utterance from-user">
+            <h3 class="speaker">你<span class="tag" lang="en" aria-hidden="true">You</span></h3>
+            <p class="utterance-text" id="user-message"></p>
+          </article>
+          <article class="utterance from-persona">
+            <h3 class="speaker">乌尔饼干<span class="tag" lang="en" aria-hidden="true">Reply</span></h3>
+            <p class="reply-source" id="reply-mode" hidden></p>
+            <p class="utterance-text" id="reply"></p>
+          </article>
+          <details class="basis" id="basis">
+            <summary><span class="tag" lang="en" aria-hidden="true">Basis</span>本轮记忆依据</summary>
+            <div class="basis-body" id="basis-body"></div>
+          </details>
+        </div>
+      </section>
+
+      <div class="compose-dock">
+        <form class="compose panel" id="compose" data-state="offline">
+          <div class="compose-head">
+            <label for="message">发送消息</label>
+            <p class="destination" id="destination">发往工作区 <strong id="destination-workspace">…</strong></p>
+          </div>
+          <div class="field">
+            <textarea id="message" rows="3" placeholder="在这里输入消息…" aria-describedby="destination compose-hint" disabled></textarea>
+          </div>
+          <div class="actions">
+            <p class="status" role="status" id="status">正在读取工作区…</p>
+            <span class="hint" id="compose-hint">Ctrl + Enter 发送</span>
+            <div class="buttons">
+              <button class="btn btn-ghost" id="reload" type="button" hidden>重新连接</button>
+              <button class="btn btn-primary" id="send" type="submit" disabled>发送</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <details class="proposals panel" id="proposals">
+        <summary><span class="tag" lang="en" aria-hidden="true">Revision</span>人格修订提案</summary>
+        <div class="proposal-list" id="proposal-list"></div>
+      </details>
+    </main>
+
+    <aside class="history" id="history-panel" aria-labelledby="history-title" hidden>
+      <div class="history-head">
+        <h2 id="history-title" tabindex="-1"><span class="tag" lang="en" aria-hidden="true">Archive</span>历史对话</h2>
+        <button class="btn btn-ghost history-close" id="history-close" type="button">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span class="when-overlay">返回聊天</span><span class="when-docked">收起</span>
+        </button>
+      </div>
+      <p class="history-scope">工作区<strong id="history-workspace">…</strong></p>
+      <p class="history-note">新版从升级起保存完整问答。旧工作区仅能导入升级时仍保存原文的最后一轮。</p>
+      <ol id="history-list" role="list" aria-label="历史对话，最近的在前"></ol>
+      <p class="history-status" id="history-status" role="status"></p>
+      <button class="btn btn-ghost history-more" id="history-more" type="button" aria-controls="history-list" hidden>加载更早对话</button>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+  </div>
+</body>
+</html>

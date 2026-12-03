@@ -1,0 +1,17 @@
+# Ulpiscuit supplies its own memory window and only needs text generation.
+- id: session-log-deepseek
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: persistent-bash
+  disabled: true
+- id: persistent-pwsh
+  disabled: true
+- id: compaction-basic
+  disabled: true
+- id: image-offload
+  disabled: true
+- id: llm-deepseek
+  config:
+    apiKeyEnv: DEEPSEEK_API_KEY
+    streamIdleTimeoutMs: 90000
