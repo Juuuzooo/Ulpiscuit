@@ -14,7 +14,7 @@ from .errors import ModelError, TemporaryModelError
 from .events import extract_events, match_offline
 from .judgment import (ShortReadError, empty_judgment, exact_values, help_reply, offline_judgment,
                        recall_reply, short_read_sources, validate_judgment)
-from .summary import HandoffTooLong, validate_handoff, validate_summary
+from .summary import HandoffTooLong, summary_text, validate_handoff, validate_summary
 
 
 class _PersonaBinding:
@@ -40,8 +40,7 @@ class _PersonaBinding:
 
 def _summary_texts(summaries):
     # Stored notes contain references. Draft generation receives short summaries only.
-    return [{key: item[key] for key in ("subject", "event", "outcome", "important")}
-            for item in summaries]
+    return [summary_text(item) for item in summaries]
 
 
 def _model_data(data):
@@ -65,7 +64,23 @@ def _revise_conflict(draft, pattern, replacement):
 
 # Deterministic fixture for explicit numbers and web links. Real extraction uses the model.
 _CLAUSE = re.compile(r"[，。！？；,;\n]+")
-_EMPHASIS = re.compile(r"重要|务必|千万|记住|特别|先别|不要|一定要|别替")
+_EMPHASIS = re.compile(r"重点|重要|务必|千万|记住|特别|先别|不要|一定要|别替")
+
+
+def _offline_excerpt(text, values):
+    for value in sorted(values, key=len, reverse=True):
+        text = text.replace(value, "〔原值见笔记〕")
+    if len(text) <= 55:
+        return text.strip()
+    clauses = [part.strip() for part in _CLAUSE.split(text) if 0 < len(part.strip()) <= 55]
+    if not clauses:
+        return ""
+    first = clauses[0]
+    emphasis = next((part for part in clauses[1:] if _EMPHASIS.search(part)), None)
+    if not emphasis:
+        return first
+    combined = first + "，" + emphasis
+    return combined if len(combined) <= 55 else emphasis
 
 
 class OfflineModel(_PersonaBinding):
@@ -104,23 +119,17 @@ class OfflineModel(_PersonaBinding):
 
     def summarize(self, latest):
         notes = []
+        pieces = []
         for source, key in (("user", "message"), ("assistant", "reply")):
-            notes.extend({"source": source, "value": value} for value in exact_values(latest[key]))
-        # A bounded extractive fixture keeps one topic and one emphasized decision.
-        # Long unbroken clauses are described generically rather than cutting a character.
-        user_text = latest["message"]
-        for value in sorted((n["value"] for n in notes if n["source"] == "user"), key=len, reverse=True):
-            user_text = user_text.replace(value, "〔原值见笔记〕")
-        clauses = [part.strip() for part in _CLAUSE.split(user_text) if part.strip()]
-        first = clauses[0] if clauses else ""
-        event = "提到“" + first + "”" if 0 < len(first) <= 45 else "发来一段说明"
-        emphasis = next((clause for clause in clauses if _EMPHASIS.search(clause)), "")
-        outcome = "未说明结果"
-        if emphasis:
-            outcome = emphasis if len(emphasis) <= 40 else "用户特别强调了此事"
+            values = exact_values(latest[key])
+            notes.extend({"source": source, "value": value} for value in values)
+            excerpt = _offline_excerpt(latest[key], values)
+            if excerpt:
+                speaker = "用户" if source == "user" else "助手"
+                pieces.append(f"{speaker}说“{excerpt}”")
+        narrative = "，".join(pieces) + "。" if pieces else "用户和助手交流了一轮。"
         events = extract_events(latest["message"], notes)
-        return validate_summary({"subject": "用户", "event": event, "outcome": outcome,
-                                 "important": bool(emphasis), "notes": notes, "events": events}, latest)
+        return validate_summary({"summary": narrative, "notes": notes, "events": events}, latest)
 
     def match_event(self, event, candidates):
         return match_offline(event, candidates)
@@ -128,15 +137,11 @@ class OfflineModel(_PersonaBinding):
     def handoff(self, summaries):
         if not summaries:
             raise ModelError("没有可交接的短期总结。")
-        # Prefer emphasized decisions, then recent topics. Keep complete clauses only.
-        pieces = []
-        for item in reversed(summaries):
-            if item["important"] and item["outcome"] != "未说明结果":
-                pieces.append(item["outcome"])
-        pieces.extend(item["event"] for item in reversed(summaries))
+        # Keep more recent notes first among those with the same priority.
+        pieces = sorted(reversed(_summary_texts(summaries)), key=lambda piece: not _EMPHASIS.search(piece))
         result = ""
         for piece in dict.fromkeys(pieces):
-            candidate = result + piece + "。"
+            candidate = result + piece.rstrip("。") + "。"
             try:
                 validate_handoff(candidate)
             except HandoffTooLong:
@@ -168,7 +173,7 @@ class OfflineModel(_PersonaBinding):
             if handoff and latest is None:
                 return "离线演示的接续摘要：" + handoff
             if summaries:
-                return "离线演示的短期总结：" + summaries[-1]["event"]
+                return "离线演示的短期总结：" + summary_text(summaries[-1])
         if handoff and latest is None and question not in ("你叫什么名字", "你叫什么", "你是谁"):
             return "离线演示已读取接续摘要，并已收到新消息。"
         return self.draft(message, latest)
@@ -211,9 +216,9 @@ class ModelPrompts(_PersonaBinding):
             "record_id 为已确认的唯一事件，field 为字段名，old、value 为原话里的两个原值，quote 为含两者的连续原话。"
         )
         history = []
-        for item, fields in zip(summaries, _summary_texts(summaries)):
+        for item in summaries:
             sources = item.get("source_turns") or [item["source_turn"]]
-            history.append({**fields, "source_turns": sources})
+            history.append({"summary": summary_text(item), "source_turns": sources})
         payload = {"message": message, "latest": ({k: latest[k] for k in ("request_id", "message", "reply")}
                                                   if latest else None),
                    "summaries": history, "handoff": handoff, "index": index}
@@ -277,10 +282,11 @@ class ModelPrompts(_PersonaBinding):
 
     def summarize(self, latest):
         instruction = (
-            "总结 JSON 中上一轮用户和助手的完整问答。仅输出一个 JSON 对象，"
-            "subject、event、outcome 均为简短非空文本，分别写人物或对象、发生的事、结果或结论，"
-            "缺乏结果时写未知。important 是布尔值，仅在用户强调或受到强烈情感冲击时为真。"
-            "notes 是数组，每项含 source（user 或 assistant）和 value（非空字符串）。"
+            "把上一轮问答写成一段简短的自然语言记忆，供以后接着聊。根据这次交流自行判断哪些内容值得保留，"
+            "措辞影响原意时可保留关键原话。分清是谁说的，尚未确定的事保留原有的不确定性。"
+            "把这段正文放在 summary 字符串中。仅输出含 summary、notes、events 的 JSON 对象。\n"
+            "summary 正文可概括精确值的用途，省略编号、网址等原值。精确值另存 notes 数组，"
+            "每项含 source（user 或 assistant）和 value（非空字符串）。"
             "数字、编号、人名、电话和网址等精确值须从相应来源逐字取出，保留前导零和完整参数。"
             "将不同说话者的说法分清，不推断经历或诊断。无精确值则返回空数组。"
             "另须输出 events 数组。只提取本轮用户明确提到的具体事项，每件各一项；"

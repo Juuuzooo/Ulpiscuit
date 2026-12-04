@@ -101,20 +101,20 @@ class JudgmentTests(unittest.TestCase):
                 self.assertEqual(rule["counterevidence"], message)
         switched = {"request_id": "new", "message": "和室友分别那天我掉了眼泪。", "reply": "嗯。"}
         self.assertEqual(self.judge("我还有一件事没说。", switched,
-                                    [{"source_turn": "prior", "event": "复试"}])["rules"], [])
+                                    [{"source_turn": "prior", "summary": "用户在准备复试。"}])["rules"], [])
 
     def test_api_receives_only_index_then_resolved_notes_and_rule_evidence(self):
         adapter = ChatModel("http://127.0.0.1:8000/v1", "fixture")
         empty = empty_judgment()
         adapter._complete = Mock(side_effect=[json.dumps(empty), "草稿", "最终回复"])
-        summary = {"source_turn": "a", "subject": "用户", "event": "登记课程", "outcome": "未知",
-                   "important": True, "events": [{"quote": "秘密原话"}], "notes": [{"value": URL}]}
+        summary = {"source_turn": "a", "summary": "用户登记了一门课。",
+                   "events": [{"quote": "秘密原话"}], "notes": [{"value": URL}]}
         self.assertEqual(adapter.judge("早安", None, [summary], None, self.index), empty)
         first = adapter._complete.call_args.args[0][1]["content"]
         self.assertNotIn(URL, first)
         self.assertNotIn("秘密原话", first)
         self.assertIn("周日上釉课", first)
-        self.assertIn("source_turns", first)
+        self.assertEqual(json.loads(first)["summaries"], [{"summary": summary["summary"], "source_turns": ["a"]}])
         material = {"reference": {"status": "existing", "ids": ["sun"], "reason": "确认课程"},
                     "intent": "recall", "choices": [], "fields": ["url"],
                     "events": [{"title": "周日上釉课", "notes": [{"field": "url", "value": URL}]}],

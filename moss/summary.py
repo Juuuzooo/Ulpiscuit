@@ -92,15 +92,24 @@ def _valid_text(value):
     return True
 
 
-def _has_source_value(text, value):
+def _source_value_pattern(value):
     if value.isdecimal():
         # A normalized "7" inside "007" does not substantiate a note with value "7".
-        return re.search(r"(?<!\d)" + re.escape(value) + r"(?!\d)", text) is not None
+        return r"(?<!\d)" + re.escape(value) + r"(?!\d)"
     if value.lower().startswith(("https://", "http://")):
         # A prefix ending before '?', '&', or another URL character is incomplete.
         boundary = r"(?=$|[^A-Za-z0-9_.~:/?#@&*+=%\-]|[.](?=\s|$))"
-        return re.search(re.escape(value) + boundary, text) is not None
-    return value in text
+        return re.escape(value) + boundary
+    return re.escape(value)
+
+
+def _has_source_value(text, value):
+    return re.search(_source_value_pattern(value), text) is not None
+
+
+def replace_source_value(text, value, replacement):
+    """Replace only occurrences that would qualify as this exact note value."""
+    return re.sub(_source_value_pattern(value), lambda _: replacement, text)
 
 
 def _check_events(events, user_text, notes):
@@ -148,12 +157,31 @@ def check_note_attribution(events, user_text):
             raise ModelError("这条笔记的原值只出现在另一件事的引文中。")
 
 
-def validate_summary(summary, latest, *, require_events=False):
-    fields = {"subject", "event", "outcome", "important", "notes"}
-    valid_sets = [fields | {"events"}] if require_events else [fields, fields | {"events"}]
-    if (not isinstance(summary, dict) or summary.keys() not in valid_sets
-            or type(summary["important"]) is not bool or not isinstance(summary["notes"], list)
-            or not all(_valid_text(summary[k]) for k in ("subject", "event", "outcome"))):
+_LEGACY_TEXT_FIELDS = ("subject", "event", "outcome")
+
+
+def summary_text(record):
+    """Render the conversational memory, including records saved by older hosts."""
+    if "summary" in record:
+        return record["summary"]
+    subject, event, outcome = (record[key] for key in _LEGACY_TEXT_FIELDS)
+    emphasis = "重点：" if record["important"] else ""
+    return f"{emphasis}{subject}：{event}\n{outcome}"
+
+
+def validate_summary(summary, latest, *, require_events=False, allow_legacy=False):
+    if not isinstance(summary, dict) or not isinstance(summary.get("notes"), list):
+        raise ModelError("模型短期总结的字段或类型有误，可重试本轮。")
+    if require_events and "events" not in summary:
+        raise ModelError("模型短期总结缺少事件证据列表，可重试本轮。")
+    body_fields = summary.keys() - {"notes", "events"}
+    if body_fields == {"summary"}:
+        valid = _valid_text(summary["summary"])
+    elif allow_legacy and body_fields == {*_LEGACY_TEXT_FIELDS, "important"}:
+        valid = type(summary["important"]) is bool and all(_valid_text(summary[k]) for k in _LEGACY_TEXT_FIELDS)
+    else:
+        valid = False
+    if not valid:
         raise ModelError("模型短期总结的字段或类型有误，可重试本轮。")
     sources = {"user": latest["message"], "assistant": latest["reply"]}
     for note in summary["notes"]:

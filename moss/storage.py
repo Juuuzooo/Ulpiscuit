@@ -532,7 +532,8 @@ class Store:
                     if not latest or short_term.has_summary(connection, latest["request_id"]):
                         continue
                     def summarize():
-                        summary = validate_summary(model.summarize(latest), latest, require_events=classify)
+                        summary = validate_summary(model.summarize(latest), latest, require_events=classify,
+                                                   allow_legacy=True)
                         return memory_records.reconcile_summary(connection, latest["request_id"], summary)
                     connection.execute("SAVEPOINT previous_summary")
                     result, error, reason = self._call_model(summarize, text=False)

@@ -39,9 +39,9 @@ def has_summary(connection, source_turn):
 
 
 def save_summary(connection, source_turn, summary):
-    fields = {key: summary[key] for key in ("subject", "event", "outcome", "important")}
-    if "events" in summary:
-        fields["events"] = summary["events"]
+    # Keep the validated summary as written. Its exact notes are stored as
+    # linked, versioned records so they can be corrected independently.
+    fields = {key: value for key, value in summary.items() if key != "notes"}
     record_id = uuid4().hex
     connection.execute(
         """INSERT INTO memory_versions VALUES (?, 1, 'short_term', ?, 'model_inference', ?, 1)""",

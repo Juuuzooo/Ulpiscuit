@@ -119,8 +119,7 @@ class HostTests(unittest.TestCase):
     def test_invalid_short_read_is_repaired_before_web_reply(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), FixtureModelServer)
         server.requests = []
-        summary = {"subject": "用户", "event": "打招呼", "outcome": "已回应",
-                   "important": False, "notes": [], "events": []}
+        summary = {"summary": "双方打过招呼。", "notes": [], "events": []}
         bad = {**empty_judgment(), "short_reads": [{"source_turn": "latest", "reason": "引用上一轮"}]}
         repaired = {**empty_judgment(), "short_reads": [{"source_turn": "first", "reason": "引用上一轮"}]}
         server.answers = [json.dumps(empty_judgment()), "草稿", "你好。", json.dumps(summary),
@@ -140,6 +139,33 @@ class HostTests(unittest.TestCase):
         first_attempt, retry = (request["messages"] for request in server.requests[4:6])
         self.assertEqual(first_attempt[1], retry[1])
         self.assertIn('本轮允许的 source_turn 编号为 ["first"]', retry[0]["content"])
+
+    def test_sixth_turn_sends_four_prose_summaries_and_the_fifth_exchange_verbatim(self):
+        turns = "ABCDEF"
+        summaries = ["用户想给朋友写信。", "助手写了开头。", "用户想保留原话「先等等」。",
+                     "两人还在商量落款。", "用户选好了落款。"]
+        answers = []
+        for index, turn in enumerate(turns):
+            if index:
+                answers.append(json.dumps({"summary": summaries[index - 1], "notes": [], "events": []}))
+            answers.extend([json.dumps(empty_judgment()), "草稿", "回复 " + turn])
+        with host_with_model_answers(answers) as (port, provider, store):
+            for turn in turns:
+                status, result = api(port, "/api/turn", {"request_id": turn, "message": "原文 " + turn})
+                self.assertEqual(status, 200, result)
+            judge, draft, _ = [request["messages"] for request in provider.requests[-3:]]
+            window = json.loads(judge[1]["content"])
+            self.assertEqual(window["summaries"], [
+                {"summary": text, "source_turns": [turn]} for turn, text in zip("ABCD", summaries)
+            ])
+            self.assertEqual(window["latest"], {"request_id": "E", "message": "原文 E", "reply": "回复 E"})
+            self.assertEqual(json.loads(draft[1]["content"])["短期总结"], summaries[:4])
+            self.assertEqual(draft[2:], [{"role": "user", "content": "原文 E"},
+                                         {"role": "assistant", "content": "回复 E"},
+                                         {"role": "user", "content": "原文 F"}])
+            latest_summary = next(r for r in store.records("short_term") if r["source_turn"] == "E")
+            self.assertEqual(json.loads(latest_summary["content"])["summary"], summaries[4])
+            self.assertFalse(provider.answers)
 
     def test_web_course_confirmation_and_published_basis(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -174,8 +200,7 @@ class HostTests(unittest.TestCase):
 
     def test_http_handoff_compresses_overlong_response_and_uses_only_new_context(self):
         first = {"request_id": "evening", "message": "请记下虚构报名编号 007。"}
-        summary = {"subject": "陶艺课", "event": "报名资料已给出", "outcome": "尚未报名",
-                   "important": True, "notes": [{"value": "007", "source": "user"}],
+        summary = {"summary": "用户给了陶艺课的资料，尚未报名。", "notes": [{"value": "007", "source": "user"}],
                    "events": [{"title": "虚构报名编号", "quote": "虚构报名编号 007", "notes": ["007"], "major": None}]}
         resume = "用户正在考虑陶艺课，尚未报名。"
         model_server = ThreadingHTTPServer(("127.0.0.1", 0), FixtureModelServer)
@@ -212,8 +237,7 @@ class HostTests(unittest.TestCase):
 
     def test_model_failure_restart_retry_and_exact_previous_turn_context(self):
         model_server = ThreadingHTTPServer(("127.0.0.1", 0), FixtureModelServer)
-        summary = {"subject": "虚构陶艺课", "event": "给出课程编号", "outcome": "已记录",
-                   "important": False, "notes": [{"value": "007", "source": "user"}],
+        summary = {"summary": "助手记下了用户给的虚构陶艺课编号。", "notes": [{"value": "007", "source": "user"}],
                    "events": [{"title": "虚构陶艺课", "quote": "虚构陶艺课编号 007", "notes": ["007"], "major": None}]}
         decision = json.dumps(empty_judgment())
         model_server.answers = [decision, "未公开草稿", 503, "已记下虚构编号 007。",

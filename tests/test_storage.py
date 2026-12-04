@@ -580,6 +580,26 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(events[0]["evidence"][0]["quote"])
         self.assertEqual([h["status"] for h in self.store.handoffs()], ["classified", "classified"])
 
+    def test_mixed_summary_formats_reopen_and_archive_only_recorded_events(self):
+        self.model = MemoryStub()
+        self.send("old", "编号 007")
+        self.send("new", "以后等我说完。")
+        self.model.summarize = lambda latest: {"summary": "用户想先把话说完。", "notes": []}
+        self.send("recent", "今天先到这里")
+        self.store = Store(self.folder)
+        self.send("next", "我们上次谈到了什么？")
+        previous, earlier, _ = self.model.contexts[-1]
+        self.assertEqual(previous, "recent")
+        self.assertEqual([item["source_turn"] for item in earlier], ["old", "new"])
+        self.assertEqual(earlier[1]["summary"], "用户想先把话说完。")
+        self.time += timedelta(hours=14)
+        self.model = EventStub()
+        self.send("handoff", "我们继续。")
+        event, = self.store.events()
+        self.assertEqual(event["title"], "虚构事件")
+        self.assertEqual(event["user_turns"], [])
+        self.assertEqual(event["source_turns"], ["old"])
+
     def test_archive_database_failure_after_first_event_rolls_back_all_public_writes(self):
         self.model = EventStub()
         self.model.by_turn["one"] = [occurrence("第一场", "周一那场"), occurrence("第二场", "周二那场")]

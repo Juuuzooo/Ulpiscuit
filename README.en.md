@@ -22,7 +22,7 @@ People can recall relatively little word for word. After a conversation we usual
 
 Ulpiscuit uses five areas that work together: the short-term window, long-term memory, core personality, behavioral memory, and notes. The design aims for the following behavior.
 
-- **Keep the latest exchange verbatim in the short-term window.** Summarize earlier exchanges into who was involved, what happened, and what came of it. Flag the people and events that affected the user deeply or that the user emphasized.
+- **Keep the latest exchange verbatim in the short-term window.** For each earlier exchange, the model writes a brief memory to help it continue the conversation. It chooses which details to keep and can quote the original wording when it matters.
 - **Retain recurring memories and let others fade.** Distill repeated events into compact points. Gradually compress rarely recalled memories on a three-month cycle and trim the oldest entries when capacity is reached. Recalling an old event brings it back into recent memory.
 - **Let recurring patterns become habits.** Mark emerging habits as candidates. The proposed design promotes consistently recurring patterns over three months into behavioral memory and compresses inactive ones back into long-term retention.
 - **Let major events change how the agent responds.** Extract the circumstances and consequences of experiences with a major impact on the user's life and store them in behavioral memory.

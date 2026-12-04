@@ -51,8 +51,7 @@ class HarnessIntegrationTests(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), StreamingModelStub)
         server.requests = []
         judgment = json.dumps(empty_judgment(), ensure_ascii=False)
-        summary = json.dumps({"subject": "用户", "event": "打招呼", "outcome": "已回应",
-                              "important": False, "notes": [], "events": []}, ensure_ascii=False)
+        summary = json.dumps({"summary": "双方打过招呼。", "notes": [], "events": []}, ensure_ascii=False)
         server.answers = [judgment, "你好，草稿。", "你好。", summary, "上一轮互相问候。",
                           judgment, "欢迎回来，草稿。", "欢迎回来。"]
         with running(server) as port, TemporaryDirectory() as folder, patch.dict(os.environ, {

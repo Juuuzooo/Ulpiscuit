@@ -102,6 +102,24 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(host.store.handoffs(), [])
         self.assertEqual(self.model.contexts[-1][1]["request_id"], "one")
 
+    def test_correction_preserves_other_prose_and_the_new_number(self):
+        def summarize(latest):
+            result = OfflineModel().summarize(latest)
+            result["summary"] = latest["message"]
+            return result
+
+        self.model.summarize = summarize
+        host = self.open(self.root / "更正")
+        host.send("old", "我报名了周日的上釉课，编号 7。打算 17 天后再决定。")
+        host.send("fix", "周日上釉课的编号 7 更正为 17。我先问问朋友。")
+        host.send("next", "知道了。")
+        summaries = {record["source_turn"]: json.loads(record["content"])["summary"]
+                     for record in host.store.records("short_term")}
+        self.assertNotIn("编号 7", summaries["old"])
+        self.assertIn("17 天后再决定", summaries["old"])
+        self.assertNotIn("编号 7", summaries["fix"])
+        self.assertIn("更正为 17。我先问问朋友。", summaries["fix"])
+
     def test_staged_batch_and_exact_notes_survive_failures_and_exclude_new_input(self):
         folder = self.root / "陶艺人格"
         host = self.open(folder)
@@ -120,7 +138,8 @@ class HandoffTests(unittest.TestCase):
         linked = {n["record_id"] for n in first["notes"]}
         self.assertTrue({exact[value] for value in expected}.issubset(linked))
         fields = json.loads(first["content"])
-        self.assertTrue(all(fields[k] for k in ("subject", "event", "outcome")))
+        self.assertEqual(set(fields), {"summary", "events"})
+        self.assertIn("先别替我报名", fields["summary"])
 
         self.now += timedelta(hours=13, seconds=1)
         self.model.fail_once.update(("handoff", "correct"))

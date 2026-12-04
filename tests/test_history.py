@@ -78,8 +78,7 @@ class HistoryTests(unittest.TestCase):
     def test_older_archive_text_is_absent_from_model_inputs_and_maintenance(self):
         marker = "orchid-snowflake"
         self.send("first", marker)
-        compact = {"subject": "用户", "event": "打招呼", "outcome": "已回应",
-                   "important": False, "notes": [], "events": []}
+        compact = {"summary": "双方打过招呼。", "notes": [], "events": []}
         with patch.object(self.model, "summarize", return_value=compact):
             self.send("next", "你好")
             with (patch.object(self.model, "judge", wraps=self.model.judge) as judge,
@@ -109,8 +108,7 @@ class HistoryTests(unittest.TestCase):
         self.send("course", "我报名了周日上釉课，编号 007。")
         event, = self.store.turn_basis("course")["written_events"]
         self.send("door", "我家门锁的编号是 889944。")
-        compact = {"subject": "用户", "event": "谈到门锁", "outcome": "未知",
-                   "important": False, "notes": [], "events": []}
+        compact = {"summary": "用户谈到门锁。", "notes": [], "events": []}
         with patch.object(self.model, "summarize", return_value=compact):
             self.send("greet", "你好")
         self.assertNotIn("889944", repr(self.store.records("notes")))

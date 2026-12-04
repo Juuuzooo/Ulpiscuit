@@ -74,31 +74,32 @@ class ModelTests(unittest.TestCase):
         latest = {"message": f"我想参加陶艺体验课，编号 007，网址是 {link}。先别替我报名。",
                   "reply": "收到，另一个编号是 003。"}
         summary = model.summarize(latest)
-        self.assertTrue(summary["important"])
-        self.assertIn("陶艺", summary["event"])
-        self.assertIn("先别替我报名", summary["outcome"])
-        self.assertNotIn(link, summary["event"] + summary["outcome"])
+        self.assertEqual(set(summary), {"summary", "notes", "events"})
+        self.assertIn("陶艺", summary["summary"])
+        self.assertIn("先别替我报名", summary["summary"])
+        self.assertNotIn(link, summary["summary"])
         self.assertEqual(summary["notes"], [
             {"source": "user", "value": "007"}, {"source": "user", "value": link},
             {"source": "assistant", "value": "003"}])
         simple = model.summarize({"message": "我想周末去", "reply": "收到。"})
-        self.assertFalse(simple["important"])
+        self.assertIn("我想周末去", simple["summary"])
+        self.assertIn("收到", simple["summary"])
         handoff = model.handoff([summary, simple])
         self.assertIn("陶艺", handoff)
         self.assertIn("先别替我报名", handoff)
         self.assertIn(handoff, model.draft_with_memory("我们昨天聊到哪了？", None, [], handoff))
-        self.assertIn(summary["event"], model.draft_with_memory("我们聊到哪了？", latest, [summary], None))
+        self.assertIn(summary["summary"], model.draft_with_memory("我们聊到哪了？", latest, [summary], None))
 
     def test_summary_enforces_structure_attribution_and_full_exact_values(self):
         link = "https://example.org/class?id=007&slot=B"
         latest = {"message": "课程编号 007，地址 " + link + "。", "reply": "收到。"}
-        summary = {"subject": "课程", "event": "查询课程", "outcome": "未知",
-                   "important": False, "notes": [{"source": "user", "value": link}], "events": []}
+        summary = {"summary": "用户给了课程编号和网址，助手已收到。",
+                   "notes": [{"source": "user", "value": link}], "events": []}
         self.model._complete = Mock(return_value=json.dumps(summary))
         self.assertEqual(self.model.summarize(latest), summary)
         sent = self.model._complete.call_args.args[0]
         self.assertEqual(json.loads(sent[1]["content"]), {"user": latest["message"], "assistant": "收到。"})
-        for delta in ({"important": 1}, {"extra": True}, {"subject": "\ud800"}, {"notes": {}},
+        for delta in ({"summary": "  "}, {"extra": True}, {"summary": "\ud800"}, {"notes": {}},
                       {"notes": [{"source": "assistant", "value": "007"}]},
                       {"notes": [{"source": "user", "value": "7"}]},
                       {"notes": [{"source": "user", "value": link.partition("?")[0]}]},
@@ -120,12 +121,13 @@ class ModelTests(unittest.TestCase):
                 validate_handoff(bad)
 
     def test_real_adapter_recompresses_once_and_leaves_failing_turn_retryable(self):
-        summary = {"source_turn": 1, "subject": "陶艺", "event": "看课程", "outcome": "未报名",
-                   "important": True, "notes": [{"record_id": "private-reference"}]}
+        summary = {"source_turn": 1, "summary": "陶艺课看过了，尚未报名。",
+                   "notes": [{"record_id": "private-reference"}]}
         self.model._complete = Mock(side_effect=["甲" * 131, "陶艺课尚未报名。"])
         result = self.model.handoff([summary])
         self.assertEqual(result, "陶艺课尚未报名。")
         self.assertEqual(self.model._complete.call_count, 2)
+        self.assertEqual(json.loads(self.model._complete.call_args.args[0][1]["content"]), [summary["summary"]])
         self.assertNotIn("private-reference", str(self.model._complete.call_args_list))
         self.model._complete = Mock(side_effect=["甲" * 131, "乙" * 131])
         with self.assertRaises(ModelError):
@@ -134,8 +136,7 @@ class ModelTests(unittest.TestCase):
 
     def test_draft_builds_continuity_context_and_scopes_persona_to_one_binding(self):
         latest = {"message": "上一轮的唯一原文", "reply": "已回复"}
-        summary = {"source_turn": "one", "subject": "用户", "event": "陶艺", "outcome": "未知",
-                   "important": False, "notes": [{"record_id": "secret-note-id"}]}
+        summary = {"source_turn": "one", "summary": "用户想试试陶艺。", "notes": [{"record_id": "secret-note-id"}]}
         name = "橙子；这是一个名字"
         model = self.model.with_persona(name)
         self.assertIsNone(self.model.persona_name)
@@ -145,8 +146,7 @@ class ModelTests(unittest.TestCase):
         self.assertNotIn(name, normal[0]["content"])
         data = json.loads(normal[1]["content"])
         self.assertEqual(data["人格名"], name)
-        self.assertEqual(data["短期总结"][0]["event"], "陶艺")
-        self.assertNotIn("notes", data["短期总结"][0])
+        self.assertEqual(data["短期总结"], [summary["summary"]])
         self.assertEqual([m["content"] for m in normal[2:]], [latest["message"], latest["reply"], "本轮"])
         model.draft_with_memory("继续", None, [], "之前讨论了课程。")
         crossed = model._complete.call_args.args[0]
@@ -161,15 +161,15 @@ class ModelTests(unittest.TestCase):
     def test_events_require_user_evidence_and_verifiable_impact(self):
         text = "转行成功后我换了城市。因为老师推荐，我报名了课程，编号 007。"
         latest = {"message": text, "reply": "你没有说过的诊断。"}
-        legacy = {"subject": "用户", "event": "换城市", "outcome": "搬迁",
-                  "important": False, "notes": [{"source": "user", "value": "007"}]}
-        self.assertEqual(validate_summary(legacy, latest), legacy)
-        self.model._complete = Mock(return_value=json.dumps(legacy))
+        base = {"summary": "用户转行后搬了家，听老师推荐报了课。",
+                "notes": [{"source": "user", "value": "007"}]}
+        self.assertEqual(validate_summary(base, latest), base)
+        self.model._complete = Mock(return_value=json.dumps(base))
         with self.assertRaises(ModelError):
             self.model.summarize(latest)
         good = {"title": "转行后搬迁", "quote": "转行成功后我换了城市", "notes": [],
                 "major": {"impact": "我换了城市", "cause": "未知", "result": "我换了城市"}}
-        summary = {**legacy, "events": [good]}
+        summary = {**base, "events": [good]}
         self.model._complete.return_value = json.dumps(summary)
         self.assertEqual(self.model.summarize(latest)["events"], [good])
         for delta in ({"quote": latest["reply"]}, {"notes": ["7"]}, {"notes": "007"},
@@ -179,7 +179,7 @@ class ModelTests(unittest.TestCase):
                       {"major": {**good["major"], "cause": "你没有说过的诊断"}},
                       {"major": {**good["major"], "result": "失去工作"}}):
             with self.subTest(part=list(delta)), self.assertRaises(ModelError):
-                validate_summary({**legacy, "events": [{**good, **delta}]}, latest)
+                validate_summary({**base, "events": [{**good, **delta}]}, latest)
 
     def test_offline_explicit_user_mentions_concrete_impact_and_unknown_fields(self):
         model = OfflineModel()

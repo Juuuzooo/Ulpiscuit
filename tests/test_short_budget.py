@@ -11,6 +11,7 @@ from moss.errors import ModelError
 from moss.models import ChatModel, OfflineModel
 from moss.service import Conversation
 from moss.storage import Store
+from moss.summary import summary_text
 
 
 class CountingModel(OfflineModel):
@@ -22,12 +23,12 @@ class CountingModel(OfflineModel):
 
     def compress_summaries(self, summaries):
         self.compressions.append(summaries)
-        return {"subject": "用户", "event": "考虑两门课", "outcome": "先看上课时间", "important": False}
+        return "用户在考虑两门课，想先看上课时间。"
 
 
-def record(source, units, important=False):
+def record(source, units):
     return {"source_turn": source, "record_id": "summary-" + source, "version": 2,
-            "subject": "用户", "event": "格" * units, "outcome": "未知", "important": important,
+            "summary": "格" * units,
             "notes": [{"record_id": "note-" + source, "version": 3, "source": "user"}],
             "events": [{"quote": "旧精确原值 007"}]}
 
@@ -37,7 +38,7 @@ class ShortBudgetTests(unittest.TestCase):
         for total in (1299, 1300, 1301):
             with self.subTest(tokens=total):
                 model = CountingModel()
-                rows = [record("first", 640, True), record("second", total - 640)]
+                rows = [record("first", 640), record("second", total - 640)]
                 result = short_budget.bounded(rows, model)
                 self.assertEqual(len(model.compressions), int(total > 1300))
                 self.assertLessEqual(short_budget.token_count(result, model), short_budget.LIMIT)
@@ -49,16 +50,16 @@ class ShortBudgetTests(unittest.TestCase):
                 self.assertEqual(combined["sources"], [
                     {"source_turn": source, "record_id": "summary-" + source, "version": 2}
                     for source in ("first", "second")])
-                self.assertEqual(combined["important_turns"], ["first"])
-                self.assertTrue(combined["important"])
+                self.assertEqual(combined["summary"], "用户在考虑两门课，想先看上课时间。")
+                self.assertNotIn("important", combined)
                 self.assertEqual([(note["source_turn"], note["version"]) for note in combined["notes"]],
                                  [("first", 3), ("second", 3)])
-                self.assertEqual(model.compressions[0], [short_budget.summary_fields(row) for row in rows])
+                self.assertEqual(model.compressions[0], [row["summary"] for row in rows])
 
     def test_malformed_or_oversize_recompression_stops_prepare(self):
         model = CountingModel()
         sample = record("source", 1301)
-        for invalid in (None, {"event": ""}, short_budget.summary_fields(sample)):
+        for invalid in (None, {"summary": "意外对象"}, "", "\ud800", sample["summary"]):
             with self.subTest(invalid=type(invalid)), self.assertRaises(ModelError):
                 model.compress_summaries = Mock(return_value=invalid)
                 short_budget.bounded([sample], model)
@@ -73,7 +74,7 @@ class ShortBudgetTests(unittest.TestCase):
 
                 def summarize(self, latest):
                     row = super().summarize(latest)
-                    row["event"] = "格" * (1301 if latest["request_id"] == "a" else 500)
+                    row["summary"] = "格" * (1301 if latest["request_id"] == "a" else 500)
                     return row
 
                 def judge(self, message, latest, summaries, handoff, index):
@@ -103,23 +104,27 @@ class ShortBudgetTests(unittest.TestCase):
 
     def test_chat_compression_supplies_summaries_as_data(self):
         model = ChatModel("http://localhost:8000/v1", "fictional")
-        rows = [short_budget.summary_fields(record("s", 1301))]
-        answer = {"subject": "人", "event": "找教室", "outcome": "已找到", "important": False}
-        model._complete = Mock(return_value=json.dumps(answer))
+        rows = ["用户在找教室。", "随后说已经找到了。"]
+        answer = "用户已经找到教室了。"
+        model._complete = Mock(return_value=answer)
         self.assertEqual(model.compress_summaries(rows), answer)
         request, = model._complete.call_args.args
         self.assertEqual(json.loads(request[-1]["content"]), rows)
-        model._complete.return_value = "無效"
+        model._complete.return_value = " "
         with self.assertRaises(ModelError):
             model.compress_summaries(rows)
 
     def test_builtin_offline_counter_and_extractive_compression(self):
-        rows = [record(str(i), 40, important=(i == 0)) for i in range(20)]
-        rows[0]["outcome"] = "先别报名"
+        rows = [record(str(i), 40) for i in range(20)]
+        legacy = rows[0]
+        del legacy["summary"]
+        legacy.update(subject="用户", event="考虑陶艺课", outcome="先别报名", important=True)
         self.assertGreater(short_budget.token_count(rows), 1300)
+        count_payload = json.dumps([summary_text(row) for row in rows], ensure_ascii=False)
+        self.assertEqual(short_budget.token_count(rows), len(count_payload.encode("utf-8")))
         result, = short_budget.bounded(rows)
         self.assertLessEqual(short_budget.token_count([result]), 1300)
-        self.assertIn("先别报名", result["outcome"])
+        self.assertIn("先别报名", result["summary"])
         self.assertEqual(result["important_turns"], ["0"])
 
 

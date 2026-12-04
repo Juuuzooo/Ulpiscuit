@@ -4,7 +4,7 @@ import re
 
 from .errors import ModelError
 from .events import _activity, _time_conflicts, extract_events
-from .summary import _check_events, _has_source_value, _valid_text, check_note_attribution
+from .summary import _check_events, _has_source_value, _valid_text, check_note_attribution, summary_text
 
 
 EXACT = re.compile(r"""https?://[^\s<>"'，。！？；、（）【】「」“”]+|[0-9]+""", re.IGNORECASE)
@@ -231,7 +231,7 @@ def _narrative(plan, message, candidates):
 def _behavior(plan, message, latest, summaries, handoff, rules):
     previous = latest["message"] if latest else ""
     # Only short-window evidence can connect an unnamed continuation to an earlier topic.
-    recent = [previous, *(s["event"] for s in reversed(summaries)), handoff or ""]
+    recent = [previous, *(summary_text(s) for s in reversed(summaries)), handoff or ""]
     context = next((text for text in recent if any(s in text for s in _SCENES)), "")
     if _HELP.search(message):
         plan["intent"] = "help"

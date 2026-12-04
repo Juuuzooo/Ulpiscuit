@@ -5,6 +5,7 @@ import re
 from uuid import uuid4
 
 from .errors import ModelError
+from .summary import replace_source_value, summary_text
 
 
 def _json(value):
@@ -121,7 +122,7 @@ def _recover_v5_summary(connection, source_turn, summary):
     from .summary import _check_events
 
     raw = connection.execute("SELECT message FROM latest WHERE request_id=?", (source_turn,)).fetchone()
-    context = raw[0] if raw else " ".join(summary[k] for k in ("subject", "event", "outcome"))
+    context = raw[0] if raw else summary_text(summary)
     candidates = [dict(r) for r in connection.execute(
         "SELECT event_id AS record_id,title,version FROM interaction_catalog ORDER BY rowid")]
     lookup = {"events": candidates, "rules": [], "pending": None}
@@ -408,8 +409,8 @@ def _correct_note(connection, request_id, change):
         # A published record's links are immutable. Advance the effective
         # summary/event and redirect just its copy of the corrected reference.
         for key in ("subject", "event", "outcome", "summary"):
-            if isinstance(data.get(key), str) and change["old"] in data[key]:
-                data[key] = data[key].replace(change["old"], "〔以有效笔记为准〕")
+            if isinstance(data.get(key), str):
+                data[key] = replace_source_value(data[key], change["old"], "〔以有效笔记为准〕")
         revision = _write_record(connection, row["record_id"], row["area"], data, row["origin"], row["source_turn"])
         connection.execute("""INSERT INTO memory_links SELECT from_id,?,to_id,
                               CASE WHEN relation='note' AND to_id=? AND to_version=? THEN ? ELSE to_version END,relation
@@ -517,7 +518,10 @@ def reconcile_summary(connection, source_turn, summary):
     if correction:
         # Its historical old value is provenance, not another effective note.
         data["notes"] = [n for n in data["notes"] if n["value"] != correction["old"]]
-        data.update(event="用户更正了一项笔记", outcome="已按本轮用户原话更新")
+        if "summary" in data:
+            data["summary"] = replace_source_value(data["summary"], correction["old"], "〔更正前的笔记值〕")
+        else:
+            data.update(event="用户更正了一项笔记", outcome="已按本轮用户原话更新")
     for row in connection.execute("SELECT event_id,payload FROM interaction_events WHERE source_turn=? ORDER BY position",
                                   (source_turn,)):
         item = json.loads(row["payload"])

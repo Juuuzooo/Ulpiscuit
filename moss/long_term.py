@@ -55,9 +55,14 @@ def _units(connection, batch_id, bound):
     for summary in summaries:
         data = json.loads(summary["content"])
         explicit = "events" in data
-        events = data["events"] if explicit else [
-            {"title": data["event"], "summary": _legacy_point(data), "quote": None, "notes": [], "major": None}
-        ]
+        if explicit:
+            events = data["events"]
+        elif "event" in data:
+            events = [_source_event(data, 0)]
+        else:
+            # Adapters without event extraction may supply just the prose.
+            # Its presence alone establishes no concrete event.
+            continue
         notes = list(connection.execute(
             """SELECT n.record_id,n.version,n.content,n.origin FROM memory_links l
                JOIN memory_versions n ON n.record_id=l.to_id AND n.active=1
@@ -120,7 +125,7 @@ def _point(event):
 def _source_event(data, position):
     if "events" in data:
         return data["events"][position]
-    return {"title": data["event"], "summary": _legacy_point(data)}
+    return {"title": data["event"], "summary": _legacy_point(data), "quote": None, "notes": [], "major": None}
 
 
 def plan_next(connection, batch_id, bound, match_event):
