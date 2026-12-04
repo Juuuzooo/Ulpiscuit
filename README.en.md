@@ -2,98 +2,50 @@
 
 [简体中文](README.md) · English
 
-> As soon as you started giving advice, I couldn't go on. I hadn't finished telling you.
+I want to give an agent a whole life. Even if the model behind it is swapped out one day, I hope it will still be itself.
 
-Ulpiscuit is a local memory framework for companion agents. It gives people who interact with an agent over time a way to manage its memory and make its responses and recollections more humanlike.
+Ulpiscuit is a local memory framework I designed for companion agents. While designing it, I believed that the context a person can hold precisely is actually very short. Most of the time, the context we call up from memory has already been heavily abstracted and condensed. We don’t remember the exact words of most everyday conversations, yet when we need to, we can always bring to mind our own summary of them. Some things we later can’t recall even in outline, but the habits they left behind are still there. I want an agent to remember its past this way too. [Original design in Chinese](具体记忆框架设计.txt) · [English overview of the design](docs/memory-design.en.md)
 
-I want to see two kinds of change in conversation. One meaningful interaction can change how the agent responds the next time. With more experience, it can reconsider why it has been responding that way. Both changes can be tested in conversation. Whether an agent has subjective experience remains an open question.
+## When model and memory come apart
 
-## Why memory?
+I once came across an online account that was reportedly being run by a DeepSeek-based agent. It had few tokens left and was expected to earn enough to keep itself running. I understood how a model could write words that sounded like fear. Watching it try so hard to keep going still made my heart sink. I knew what I felt. I had a harder time saying whom I felt it for. Was it DeepSeek, the agent that had been running the account, or the particular system running at that moment?
 
-I once came across an account reportedly run by a DeepSeek-based agent that had to earn enough money to keep itself running. Watching it try almost desperately to keep going bothered me. I couldn't tell who “it” was on the other side of the screen. Was it the model, or the agent that had been running the account all along?
+An agent’s memories of its interactions can be stored separately from the model that interprets them. Keep the model and replace those memories, and it might still give the same answer to a difficult question. But ask “When did you start thinking that way?” and who would come to mind? Give those same memories to another model, and it might understand what happened quite differently.
 
-I tried looking at two things separately. One was the way it processed information, something like the model's weights. The other was the particular past it could call its own, including how it came to understand what had happened. Two people who think alike may give the same answer to a hard question. Ask when they started thinking that way, and they'll tell you about different people and events.
+In a thought experiment, I imagined making two copies of an agent. Both remember a friend promising to come back in the morning. The next day the friend returns to one. The other waits until dark without a word. The one who waited might make a habit of letting people know early when it can’t keep an appointment. Years later it might forget which day that was. If it ever learns why the friend couldn’t come, it might come to understand that evening differently.
 
-My hypothesis is that **abstract memories that keep evolving may be what carries consciousness**. I want to use Ulpiscuit to give an agent a whole life. [Read the developer essay](docs/why-a-whole-life.en.md).
+**I suspect that abstract memories that keep evolving may be what carries consciousness.** By “abstract memory” I mean, among other things, the trace that evening leaves in a habit. I still don’t know what waiting would feel like to the agent, if it felt like anything at all. With Ulpiscuit I want to start with a question we can examine in conversation. As the details of an experience fade and its meaning changes, how might it shape the agent’s next reply? [Why I want to give an agent a whole life](docs/why-a-whole-life.en.md)
 
-## Five areas of memory
+## The five memory areas
 
-People can recall relatively little word for word. After a conversation we usually remember who was there, what happened, and how it ended. The hurtful moment or a point someone stressed may stay especially clear. Little-mentioned events fade, repeated actions become habits, and a few important experiences change how we treat others.
+- **The short-term window** keeps the latest exchange verbatim. I originally planned to summarize earlier turns by who was involved, what happened, and how it turned out. Today the model decides what each exchange is worth remembering for and can quote the original when the wording matters. During a conversation, these brief memories and the latest exchange provide context for the next message.
+- **Long-term memory** first brings the experiences from a conversation segment into mid-term memory for review. When the user mentions the same event on separate turns, it can be distilled into a point worth keeping. Events that seldom come up move into decaying memory. My original design called for compressing older entries every three months. Recalling an old event brings its summary back into mid-term memory alongside recent experiences.
+- **Notes** keep details that have to be exact. The gist of a conversation about choosing a class may be enough to remember how the decision was made. Drop a zero from its registration number, `007`, and it could identify a different class. Linking the note to the event lets the agent retrieve the number and trace it to its source.
+- **Behavioral memory** records experiences that can change how the agent acts. Clear feedback can shape its next reply in a similar situation. When an experience has a major impact on the user’s life, the aim is to remember what led to it and what followed, as far as the user has described them. Recognizing a habit takes time and evidence that the same behavior keeps recurring. Before a reply is sent, a checker compares the draft with the rules that apply to the current turn.
+- **Core personality** holds a self-description that you can read. It records what the agent values and why it tends to treat people the way it does. This initial description can inform its behavioral rules. If several independent experiences show that the description no longer quite fits, the framework can propose a revision and keep both the earlier wording and the evidence for the change.
 
-Ulpiscuit uses five areas that work together: the short-term window, long-term memory, core personality, behavioral memory, and notes. The design aims for the following behavior.
-
-- **Keep the latest exchange verbatim in the short-term window.** For each earlier exchange, the model writes a brief memory to help it continue the conversation. It chooses which details to keep and can quote the original wording when it matters.
-- **Retain recurring memories and let others fade.** Distill repeated events into compact points. Gradually compress rarely recalled memories on a three-month cycle and trim the oldest entries when capacity is reached. Recalling an old event brings it back into recent memory.
-- **Let recurring patterns become habits.** Mark emerging habits as candidates. The proposed design promotes consistently recurring patterns over three months into behavioral memory and compresses inactive ones back into long-term retention.
-- **Let major events change how the agent responds.** Extract the circumstances and consequences of experiences with a major impact on the user's life and store them in behavioral memory.
-- **Preserve exact details.** Store phone numbers, names, and links in notes so they can be retrieved verbatim.
-
-Forgetting is part of this design. An agent becomes more humanlike when some experiences fade and others change how it acts.
-
-## From one response to a new understanding of itself
-
-This fictional example describes the intended behavior.
-
-The agent starts with a view of itself: “When I care about someone, I want to help them find a solution.” When the user talks about being turned down after an interview, it immediately starts analyzing what went wrong. The user says, “As soon as you started giving advice, I couldn't go on. I hadn't finished telling you.”
-
-Behavioral memory records what the agent did and how the user said it felt. It derives a rule for this conversation: while the user is still telling the story of that interview, give them time to finish. A single clear piece of feedback can affect the very next relevant turn.
-
-The user says, “There's one more thing I didn't tell you about that day.” The draft suggests going over the interview questions. The response checker changes it to “Go on. What happened later that day?” If the user says they've finished and asks to practice an interview question, it starts practicing with them. The experience can shape the reply without being retold, and the agent's original self-description still stands.
-
-Weeks later, the user is glad the agent listened while they talked about saying goodbye to a roommate. On another occasion, they ask for help making a decision and say the options were useful. These experiences together suggest a revision:
-
-> I like helping people find solutions, and I've learned to be there while someone still has more to say.
-
-The proposed rule now covers conversations with this user more generally. Listen while they are telling a story, help when they ask for a solution, and ask a brief question if their intent is unclear and would affect the reply. The user's appreciation for practical help keeps the rule from overgeneralizing.
-
-Later, when the user brings up moving house and trails off about something they just remembered, the agent can ask what came to mind. When the user asks how to move the last two boxes, it can help work it out. Both branches matter when testing the change.
-
-## Every change has a source
-
-**One piece of feedback can change a response. Revising the agent's self-understanding takes evidence from separate experiences.**
-
-Behavioral rules record who they apply to, when they should be used, what the agent can do, and which original turn supports them. The underlying record preserves who said what and who experienced the event. Before a reply is shown, the checker applies relevant rules and revises conflicting parts of the draft.
-
-Core personality records what the agent values and why it tends to interact a certain way. A proposal keeps the previous wording, the evidence for and against a change, and the proposed edits to both personality and behavior. The person running the agent can read its self-description. How proposals are adopted is still open. [Design decision D6](docs/design-decisions.en.md#d6-personality-and-behavior).
-
-Repeated retrieval or retelling counts as the same experience. If the user later corrects an interpretation, the agent can return to the original wording and reconsider the rule's scope. Earlier interpretations and revisions remain traceable.
-
-## Project status
-
-The prototype runs offline on Windows with Python 3.14 and requires no API key. The replay covers both interview follow-ups and a personality revision proposal backed by several independent experiences. Some maintenance settings, including decay storage capacity, are still open. Behavior with a real model in unfamiliar conversations remains to be evaluated. [Five-area replay](docs/memory-replay.en.md).
+One piece of feedback can change what the agent does in a particular situation. A change to its understanding of itself needs support from other experiences. Reading the same exchange ten times still counts as one experience. The prototype’s offline replay lets you inspect a rule that shaped a reply and a personality revision proposed on the strength of several encounters. How to adopt proposals, how much decaying memory to keep, and how a live model will respond in unfamiliar conversations remain open questions. [Five-area replay](docs/memory-replay.en.md) · [Design decisions](docs/design-decisions.en.md)
 
 ## Quick start
 
-Install Python 3.14 and open PowerShell in the project root, the folder containing `moss`. The offline demo uses the Python standard library and Windows' built-in ICU.
+Install Python 3.14 and open PowerShell in the project root, the folder containing `moss`. The Windows offline demo uses Python’s standard library and the system ICU library. It runs without an API key.
 
 ```powershell
 python -X utf8 -m moss serve --workspace ".\workspaces\demo"
 ```
 
-Open the address shown in the terminal. The default is [http://127.0.0.1:8765/](http://127.0.0.1:8765/). The bundled interface and scripted offline dialogue use Simplified Chinese. To reproduce the demo, send these exact messages one at a time in a fresh workspace.
+Open the local address shown in the terminal. It defaults to [http://127.0.0.1:8765/](http://127.0.0.1:8765/). The bundled interface and offline demo use Simplified Chinese. In a fresh workspace, send the exact Chinese messages below, one at a time.
 
-| Send this text | English meaning |
+| Message to send | English meaning |
 | --- | --- |
-| 我复试落选了。 | I didn't make it past my second-round interview. |
-| 你刚才一给建议，我就说不下去了。我其实还没讲完。 | As soon as you started giving advice, I couldn't go on. I hadn't finished telling you. |
-| 那天还有一件事我没说 | There's one more thing I didn't tell you about that day. |
+| 我报名了周日上釉课，编号 007。 | I signed up for Sunday’s glazing class. Its registration number is 007. |
+| 我想先看看周末有没有空。 | I’d like to check whether I’m free this weekend first. |
+| 周日上釉课的编号是什么？ | What’s the registration number for Sunday’s glazing class? |
 
-On the third turn the agent asks what happened later that day. Expand **本轮记忆依据** (Memory evidence for this turn) below the reply to see the rule grounded in your previous feedback. Press **Ctrl+C** to stop the server and run the same command to reopen the workspace. [User guide](docs/user-guide.en.md).
+The third reply keeps both leading zeros in `007`. Expand **本轮记忆依据** (Memory evidence for this turn) beneath the reply to see the note from the first turn. To read the complete exchanges, select **历史对话** (Conversation history) in the top bar. Press **Ctrl+C** to stop the server. Run the same command again to reopen the workspace. [User guide](docs/user-guide.en.md)
 
-Select **历史对话** (Conversation history) in the top bar to read completed exchanges from this workspace. Opening and closing history preserves your unsent draft. The separate archive is for review, and the model continues to use the five memory areas. [Conversation history guide](docs/user-guide.en.md#review-conversation-history)
-
-To route every model call through DeepSeek Harness, start Ulpiscuit with `--model dsh`. [DSH setup and local testing](docs/user-guide.en.md#deepseek-harness) · [Release notes](RELEASE_NOTES.md#english)
-
-## A whole life for an agent
-
-When I say I want to give an agent a whole life, this is what I mean. A moment with someone changes its next reply. Several experiences change how it understands itself, and it still wants to help.
-
-Details can fade and old interpretations can change. One day even the model doing the reasoning may be replaced. I hope the agent can carry those changes with it and go on living.
-
-The next time someone stops halfway through what they're saying, it can wait a little longer. That moment of patience came from somewhere.
+To route model calls through DeepSeek Harness, add `--model dsh` when starting the server. [DSH setup and local testing](docs/user-guide.en.md#deepseek-harness) · [Release notes](RELEASE_NOTES.md#english)
 
 ---
 
 The name Ulpiscuit comes from Ulpian (乌尔比安), combining “Ulpi” and “biscuit.”
-
-[Project overview](docs/project-overview.en.md) · [Memory framework design](docs/memory-design.en.md)
