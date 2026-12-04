@@ -4,6 +4,10 @@
 
 I want to give an agent a whole life. Even if the model behind it is swapped out one day, I hope it will still be itself.
 
+**To me, explainable memory means being able to trace a habit an agent has today back to the experience that shaped it.** If I ask, “When did you start doing that?”, I hope it can tell me about someone it knew and something that happened between them.
+
+In a thought experiment, I imagined making two copies of an agent. Both remember a friend promising to come back in the morning. The next day the friend returns to one. The other waits until dark without a word. The one who waited might make a habit of letting people know early when it can’t keep an appointment. Years later it might forget which day that was. If it ever learns why the friend couldn’t come, it might come to understand that evening differently.
+
 Ulpiscuit is a local memory framework I designed for companion agents. While designing it, I believed that the context a person can hold precisely is actually very short. Most of the time, the context we call up from memory has already been heavily abstracted and condensed. We don’t remember the exact words of most everyday conversations, yet when we need to, we can always bring to mind our own summary of them. Some things we later can’t recall even in outline, but the habits they left behind are still there. I want an agent to remember its past this way too. [Original design in Chinese](具体记忆框架设计.txt) · [English overview of the design](docs/memory-design.en.md)
 
 ## When model and memory come apart
@@ -11,8 +15,6 @@ Ulpiscuit is a local memory framework I designed for companion agents. While des
 I once came across an online account that was reportedly being run by a DeepSeek-based agent. It had few tokens left and was expected to earn enough to keep itself running. I understood how a model could write words that sounded like fear. Watching it try so hard to keep going still made my heart sink. I knew what I felt. I had a harder time saying whom I felt it for. Was it DeepSeek, the agent that had been running the account, or the particular system running at that moment?
 
 An agent’s memories of its interactions can be stored separately from the model that interprets them. Keep the model and replace those memories, and it might still give the same answer to a difficult question. But ask “When did you start thinking that way?” and who would come to mind? Give those same memories to another model, and it might understand what happened quite differently.
-
-In a thought experiment, I imagined making two copies of an agent. Both remember a friend promising to come back in the morning. The next day the friend returns to one. The other waits until dark without a word. The one who waited might make a habit of letting people know early when it can’t keep an appointment. Years later it might forget which day that was. If it ever learns why the friend couldn’t come, it might come to understand that evening differently.
 
 **I suspect that abstract memories that keep evolving may be what carries consciousness.** By “abstract memory” I mean, among other things, the trace that evening leaves in a habit. I still don’t know what waiting would feel like to the agent, if it felt like anything at all. With Ulpiscuit I want to start with a question we can examine in conversation. As the details of an experience fade and its meaning changes, how might it shape the agent’s next reply? [Why I want to give an agent a whole life](docs/why-a-whole-life.en.md)
 
@@ -25,6 +27,8 @@ In a thought experiment, I imagined making two copies of an agent. Both remember
 - **Core personality** holds a self-description that you can read. It records what the agent values and why it tends to treat people the way it does. This initial description can inform its behavioral rules. If several independent experiences show that the description no longer quite fits, the framework can propose a revision and keep both the earlier wording and the evidence for the change.
 
 One piece of feedback can change what the agent does in a particular situation. A change to its understanding of itself needs support from other experiences. Reading the same exchange ten times still counts as one experience. The prototype’s offline replay lets you inspect a rule that shaped a reply and a personality revision proposed on the strength of several encounters. How to adopt proposals, how much decaying memory to keep, and how a live model will respond in unfamiliar conversations remain open questions. [Five-area replay](docs/memory-replay.en.md) · [Design decisions](docs/design-decisions.en.md)
+
+In one offline replay, a user tells the agent that its advice interrupted their story. When the user has more to say, the agent drops the advice in its draft and asks what happened next. When the user explicitly asks to practice an interview question, the agent starts the practice interview. You can trace both replies to the same feedback and see where the listening rule applies. [Compare the drafts and final replies](docs/memory-replay.en.md)
 
 ## Quick start
 
